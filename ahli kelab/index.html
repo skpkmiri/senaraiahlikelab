@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Senarai Ahli Kelab dan Persatuan</title>
+    
+    <!-- Menggunakan Tailwind CSS untuk rekaan yang cantik -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Menggunakan PapaParse untuk membaca format CSV dari Google Sheets dengan mudah -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+    <!-- FontAwesome untuk ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f3f4f6; /* Latar belakang kelabu lembut */
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Sembunyikan scrollbar untuk butang kategori */
+        .hide-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .hide-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="antialiased text-gray-800 min-h-screen flex flex-col">
+
+    <!-- Bahagian Header (Pengepala) -->
+    <header class="bg-blue-600 text-white shadow-md sticky top-0 z-10">
+        <div class="max-w-md mx-auto px-4 py-5 flex items-center justify-center gap-3">
+            <i class="fa-solid fa-users text-2xl"></i>
+            <h1 class="text-lg sm:text-xl font-bold tracking-wide">Senarai Ahli Kelab dan Persatuan</h1>
+        </div>
+    </header>
+
+    <!-- Bahagian Kandungan Utama -->
+    <main class="flex-grow w-full max-w-md mx-auto px-4 py-6">
+        
+        <!-- Kotak Carian -->
+        <div class="mb-6 relative">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <i class="fa-solid fa-search text-gray-400"></i>
+            </div>
+            <input 
+                type="text" 
+                id="search-input" 
+                class="block w-full pl-10 pr-3 py-3 border border-gray-300 rounded-xl leading-5 bg-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all shadow-sm" 
+                placeholder="Cari ahli, jawatan, atau maklumat..."
+            >
+        </div>
+
+        <!-- Penapis Kategori Kelab (Dropdown) -->
+        <div class="mb-6 flex flex-col items-center">
+            <h3 class="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider text-center">Tapis Mengikut Kelab/Sukan:</h3>
+            <div class="relative w-full max-w-xs">
+                <select id="filter-dropdown" class="block w-full pl-4 pr-10 py-3 border border-gray-300 rounded-full leading-5 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all shadow-sm text-gray-700 font-medium appearance-none cursor-pointer text-center text-sm sm:text-base">
+                    <option value="Semua">-- Semua Kelab & Sukan --</option>
+                    <option value="Kelab ICT">Kelab ICT</option>
+                    <option value="Kelab Pencegah Jenayah">Kelab Pencegah Jenayah</option>
+                    <option value="Kelab PALS">Kelab PALS</option>
+                    <option value="Kelab Rukun Negara">Kelab Rukun Negara</option>
+                    <option value="Sukan Stacking">Sukan Stacking</option>
+                    <option value="Sukan Petanque">Sukan Petanque</option>
+                    <option value="Pengakap">Pengakap</option>
+                </select>
+                <!-- Ikon anak panah ke bawah (Arrow) -->
+                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-4 text-gray-500">
+                    <i class="fa-solid fa-chevron-down text-sm"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Paparan Status Loading -->
+        <div id="loading-indicator" class="flex flex-col items-center justify-center py-10">
+            <div class="loader mb-4"></div>
+            <p class="text-gray-500 font-medium">Sedang mengambil data...</p>
+        </div>
+
+        <!-- Mesej Ralat (Jika Ada) -->
+        <div id="error-message" class="hidden bg-red-100 border-l-4 border-red-500 text-red-700 p-4 mb-4 rounded-md shadow-sm" role="alert">
+            <p class="font-bold">Ralat Pangkalan Data</p>
+            <p>Tidak dapat menarik data dari Google Sheets. Pastikan link adalah betul.</p>
+        </div>
+
+        <!-- Bekas Paparan Data (Kad) -->
+        <div id="data-container" class="space-y-4">
+            <!-- Kad data akan dijana di sini oleh JavaScript -->
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-gray-200 py-4 text-center">
+        <p class="text-xs text-gray-400">Kemaskini Auto dari Google Sheets</p>
+    </footer>
+
+    <!-- Skrip Logik Aplikasi -->
+    <script>
+        // LINK DATA MURID (Sedia ada)
+        const csvUrlMurid = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRyXz6iABc4zz0gpRMqo0xgzZtUmw9BSwkrbYq2Mc0c0hcnwg-pZTIm9XE1S2g5B_4wnblhRSAiO28V/pub?output=csv";
+        
+        // LINK DATA GURU (Telah dikemaskini)
+        const csvUrlGuru = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRyXz6iABc4zz0gpRMqo0xgzZtUmw9BSwkrbYq2Mc0c0hcnwg-pZTIm9XE1S2g5B_4wnblhRSAiO28V/pub?gid=33896881&single=true&output=csv";
+        
+        let allData = []; // Menyimpan semua data dari sheet
+        let currentFilter = 'Semua';
+        let searchQuery = '';
+
+        // Fungsi untuk membaca dan memproses data apabila web dibuka
+        document.addEventListener('DOMContentLoaded', () => {
+            fetchData();
+            setupSearch();
+            setupDropdownFilter();
+        });
+
+        async function fetchData() {
+            try {
+                // 1. Ambil data Murid
+                const muridData = await parseCSV(csvUrlMurid);
+                const muridBerlabel = muridData.map(row => ({ ...row, _isGuru: false }));
+                
+                let guruBerlabel = [];
+                // 2. Ambil data Guru (Jika link disediakan)
+                if (csvUrlGuru && csvUrlGuru.trim() !== "") {
+                    const guruData = await parseCSV(csvUrlGuru);
+                    guruBerlabel = guruData.map(row => ({ ...row, _isGuru: true }));
+                }
+
+                // Gabungkan kedua-dua senarai
+                allData = [...guruBerlabel, ...muridBerlabel];
+                
+                document.getElementById('loading-indicator').classList.add('hidden');
+                processAndRenderData();
+                
+            } catch (error) {
+                console.error("Ralat mengambil data:", error);
+                document.getElementById('loading-indicator').classList.add('hidden');
+                document.getElementById('error-message').classList.remove('hidden');
+            }
+        }
+
+        // Fungsi bantuan untuk menukar PapaParse kepada format moden (Promise)
+        function parseCSV(url) {
+            return new Promise((resolve, reject) => {
+                Papa.parse(url, {
+                    download: true,
+                    header: true,
+                    skipEmptyLines: true,
+                    complete: function(results) {
+                        resolve(results.data);
+                    },
+                    error: function(error) {
+                        reject(error);
+                    }
+                });
+            });
+        }
+
+        // Proses tapisan (filter), carian (search) dan susunan (sort)
+        function processAndRenderData() {
+            let filteredData = allData;
+
+            // 1. Tapis mengikut Kategori Kelab (Dan sembunyikan Guru jika 'Semua' dipilih)
+            if (currentFilter === 'Semua') {
+                // Sembunyikan senarai guru jika paparan adalah "Semua"
+                filteredData = filteredData.filter(row => !row._isGuru);
+            } else {
+                // Tapis mengikut nama kelab jika selain "Semua" (Guru kelab akan dipaparkan)
+                const filterLower = currentFilter.toLowerCase();
+                filteredData = filteredData.filter(row => {
+                    const dataDicari = { ...row };
+                    delete dataDicari._isGuru; // Elakkan carian pada sistem label
+                    return Object.values(dataDicari).some(val => 
+                        String(val).toLowerCase().includes(filterLower)
+                    );
+                });
+            }
+
+            // 2. Tapis mengikut Carian Teks
+            if (searchQuery !== '') {
+                filteredData = filteredData.filter(row => {
+                    const dataDicari = { ...row };
+                    delete dataDicari._isGuru;
+                    return Object.values(dataDicari).some(val => 
+                        String(val).toLowerCase().includes(searchQuery)
+                    );
+                });
+            }
+
+            // 3. Susun data: Letakkan Guru di atas, Murid di bawah
+            filteredData.sort((a, b) => {
+                if (a._isGuru && !b._isGuru) return -1;
+                if (!a._isGuru && b._isGuru) return 1;
+                return 0;
+            });
+
+            renderCards(filteredData);
+        }
+
+        // Fungsi untuk menguruskan dropdown penapis
+        function setupDropdownFilter() {
+            const dropdown = document.getElementById('filter-dropdown');
+            dropdown.addEventListener('change', (e) => {
+                currentFilter = e.target.value;
+                processAndRenderData();
+            });
+        }
+
+        // Fungsi Carian (Mencari teks dalam semua kotak)
+        function setupSearch() {
+            const searchInput = document.getElementById('search-input');
+            searchInput.addEventListener('input', (e) => {
+                searchQuery = e.target.value.toLowerCase();
+                processAndRenderData();
+            });
+        }
+
+        // Fungsi untuk melukis kad (cards) berdasarkan data
+        function renderCards(data) {
+            const container = document.getElementById('data-container');
+            container.innerHTML = ''; // Kosongkan paparan sebelum melukis baru
+
+            if (data.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 text-gray-500 bg-white rounded-xl shadow-sm border border-gray-100">
+                        <i class="fa-regular fa-folder-open text-4xl mb-3 text-gray-300"></i>
+                        <p>Tiada maklumat dijumpai.</p>
+                    </div>`;
+                return;
+            }
+
+            // 1. Asingkan data kepada kumpulan Guru dan Murid
+            const senaraiGuru = [];
+            const senaraiMurid = [];
+
+            data.forEach(row => {
+                if (row._isGuru) {
+                    senaraiGuru.push(row);
+                } else {
+                    senaraiMurid.push(row);
+                }
+            });
+
+            // 2. Fungsi bantuan (helper) untuk mencipta struktur kad individu
+            const binaKad = (row, isGuru, index) => {
+                // Buang kunci sistem sebelum paparan
+                const rowData = { ...row };
+                delete rowData._isGuru;
+
+                const keys = Object.keys(rowData);
+                if(keys.length === 0) return null;
+
+                const mainTitleHeader = keys[0]; 
+                const mainTitleValue = rowData[mainTitleHeader] || "Tiada Data";
+
+                // JIKA GURU: Paparan baris ringkas untuk dimasukkan dalam 1 kotak utama (Tiada tag guru)
+                if (isGuru) {
+                    const rowDiv = document.createElement('div');
+                    rowDiv.className = 'flex items-center gap-3 py-2.5 border-b border-blue-100 last:border-0';
+                    rowDiv.innerHTML = `
+                        <span class="text-sm font-bold text-blue-300 w-5 text-right">${index}.</span>
+                        <i class="fa-solid fa-user-tie text-blue-600 w-4 text-center"></i>
+                        <h2 class="text-sm sm:text-base font-bold text-gray-800 m-0 flex-grow">
+                            ${mainTitleValue}
+                        </h2>
+                    `;
+                    return rowDiv;
+                }
+
+                // JIKA MURID: Paparan kad berserta fungsi Accordion (Dropdown)
+                const card = document.createElement('div');
+                card.className = 'bg-white p-4 rounded-xl shadow-sm border border-gray-100 transition-all hover:shadow-md';
+                
+                let detailsHtml = '';
+                for (let i = 1; i < keys.length; i++) {
+                    const key = keys[i];
+                    const value = rowData[key];
+                    if(value && value.trim() !== '') {
+                        detailsHtml += `
+                            <div class="flex justify-between items-start py-2 border-b border-gray-100 last:border-0">
+                                <span class="font-medium text-gray-500 w-2/5 text-xs sm:text-sm uppercase tracking-wide mt-0.5">${key}</span>
+                                <span class="text-gray-800 w-3/5 text-right text-sm font-semibold">${value}</span>
+                            </div>
+                        `;
+                    }
+                }
+
+                const cardHeader = document.createElement('div');
+                cardHeader.className = 'cursor-pointer flex items-center justify-between select-none';
+                cardHeader.innerHTML = `
+                    <div class="flex items-center gap-2 truncate pr-2">
+                        <span class="text-sm font-bold text-gray-400 w-5 text-right">${index}.</span>
+                        <i class="fa-solid fa-user text-gray-400 w-4 text-center"></i>
+                        <h2 class="text-base sm:text-lg font-bold text-gray-800 truncate m-0">
+                            ${mainTitleValue}
+                        </h2>
+                    </div>
+                    <div class="bg-white border border-gray-200 rounded-full w-8 h-8 flex items-center justify-center flex-shrink-0 shadow-sm">
+                        <i class="fa-solid fa-chevron-down text-gray-500 transition-transform duration-300 toggle-icon text-sm"></i>
+                    </div>
+                `;
+
+                const cardDetails = document.createElement('div');
+                cardDetails.className = 'hidden flex-col bg-white/60 rounded-lg mt-3 pt-2 px-3 border-t border-gray-100';
+                cardDetails.innerHTML = detailsHtml;
+
+                cardHeader.addEventListener('click', () => {
+                    if (cardDetails.classList.contains('hidden')) {
+                        cardDetails.classList.remove('hidden');
+                        cardDetails.classList.add('flex');
+                    } else {
+                        cardDetails.classList.add('hidden');
+                        cardDetails.classList.remove('flex');
+                    }
+                    const icon = cardHeader.querySelector('.toggle-icon');
+                    icon.classList.toggle('rotate-180');
+                });
+
+                card.appendChild(cardHeader);
+                card.appendChild(cardDetails);
+                
+                return card;
+            };
+
+            // 3. Render Bahagian Guru Pembimbing
+            if (senaraiGuru.length > 0) {
+                const sectionGuru = document.createElement('div');
+                sectionGuru.className = "mb-6";
+                sectionGuru.innerHTML = `
+                    <h3 class="text-sm font-bold text-blue-700 uppercase tracking-wider mb-3 px-1 border-b-2 border-blue-200 pb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-chalkboard-user"></i> Guru Pembimbing
+                    </h3>
+                    <div class="bg-blue-50 px-4 py-2 rounded-xl shadow-sm border border-blue-200 flex flex-col" id="guru-container">
+                        <!-- Baris senarai nama guru akan dimasukkan di sini -->
+                    </div>
+                `;
+                
+                const guruContainer = sectionGuru.querySelector('#guru-container');
+                senaraiGuru.forEach((row, index) => {
+                    const kad = binaKad(row, true, index + 1);
+                    if (kad) guruContainer.appendChild(kad);
+                });
+                
+                container.appendChild(sectionGuru);
+            }
+
+            // 4. Render Bahagian Ahli
+            if (senaraiMurid.length > 0) {
+                const sectionMurid = document.createElement('div');
+                sectionMurid.innerHTML = `
+                    <h3 class="text-sm font-bold text-gray-600 uppercase tracking-wider mb-3 px-1 border-b-2 border-gray-200 pb-2 flex items-center gap-2">
+                        <i class="fa-solid fa-users"></i> Ahli
+                    </h3>
+                    <div class="space-y-3" id="murid-container"></div>
+                `;
+                
+                const muridContainer = sectionMurid.querySelector('#murid-container');
+                senaraiMurid.forEach((row, index) => {
+                    const kad = binaKad(row, false, index + 1);
+                    if (kad) muridContainer.appendChild(kad);
+                });
+                
+                container.appendChild(sectionMurid);
+            }
+        }
+    </script>
+</body>
+</html>
